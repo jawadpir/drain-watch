@@ -49,35 +49,65 @@ export default function CreateReportScreen() {
   const [locationLoading, setLocationLoading] = useState(true);
 
   const getLocation = useCallback(async () => {
+    setLocationLoading(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
+        Alert.alert(
+          "Location Permission Required",
+          "Please enable location access in Settings to report hazards accurately.",
+          [{ text: "OK" }]
+        );
         setLocationLoading(false);
         return;
       }
 
-      const currentLocation = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
+      // Try to get last known location first (instant)
+      const lastKnown = await Location.getLastKnownPositionAsync();
+      if (lastKnown) {
+        setLocation({
+          latitude: lastKnown.coords.latitude,
+          longitude: lastKnown.coords.longitude,
+        });
+      }
+
+      // Then get current location with timeout and balanced accuracy
+      const currentLocation = await Promise.race([
+        Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        }),
+        new Promise<null>((_, reject) => 
+          setTimeout(() => reject(new Error("Location timeout")), 10000)
+        ),
+      ]);
       
-      setLocation({
-        latitude: currentLocation.coords.latitude,
-        longitude: currentLocation.coords.longitude,
-      });
+      if (currentLocation) {
+        setLocation({
+          latitude: currentLocation.coords.latitude,
+          longitude: currentLocation.coords.longitude,
+        });
 
-      const [geocode] = await Location.reverseGeocodeAsync({
-        latitude: currentLocation.coords.latitude,
-        longitude: currentLocation.coords.longitude,
-      });
+        try {
+          const [geocode] = await Location.reverseGeocodeAsync({
+            latitude: currentLocation.coords.latitude,
+            longitude: currentLocation.coords.longitude,
+          });
 
-      if (geocode) {
-        const parts = [geocode.street, geocode.city, geocode.region].filter(Boolean);
-        setAddress(parts.join(", ") || "Wazirabad, Pakistan");
+          if (geocode) {
+            const parts = [geocode.street, geocode.city, geocode.region].filter(Boolean);
+            setAddress(parts.join(", ") || "Wazirabad, Pakistan");
+          }
+        } catch {
+          setAddress("Wazirabad, Pakistan");
+        }
       }
     } catch (error) {
       console.error("Error getting location:", error);
-      setAddress("Wazirabad, Pakistan");
-      setLocation({ latitude: 32.4419, longitude: 74.1268 });
+      // Use last known location if available, otherwise use default
+      if (!location) {
+        setAddress("Wazirabad, Pakistan");
+        setLocation({ latitude: 32.4419, longitude: 74.1268 });
+      }
     } finally {
       setLocationLoading(false);
     }
@@ -85,7 +115,8 @@ export default function CreateReportScreen() {
 
   useEffect(() => {
     getLocation();
-  }, [getLocation]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pickImage = async () => {
     if (photos.length >= 3) {
@@ -93,7 +124,7 @@ export default function CreateReportScreen() {
       return;
     }
 
-    const result = await ImagePicker.launchImagePickerAsync({
+    const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [4, 3],
@@ -262,7 +293,7 @@ export default function CreateReportScreen() {
               style={[styles.addPhotoButton, { borderColor: theme.border }]}
             >
               <Feather name="camera" size={24} color={theme.textSecondary} />
-              <ThemedText type="caption" style={{ color: theme.textSecondary, marginTop: 4 }}>
+              <ThemedText type="small" style={{ color: theme.textSecondary, marginTop: 4 }}>
                 Camera
               </ThemedText>
             </Pressable>
@@ -271,7 +302,7 @@ export default function CreateReportScreen() {
               style={[styles.addPhotoButton, { borderColor: theme.border }]}
             >
               <Feather name="image" size={24} color={theme.textSecondary} />
-              <ThemedText type="caption" style={{ color: theme.textSecondary, marginTop: 4 }}>
+              <ThemedText type="small" style={{ color: theme.textSecondary, marginTop: 4 }}>
                 Gallery
               </ThemedText>
             </Pressable>
@@ -290,13 +321,26 @@ export default function CreateReportScreen() {
               Detecting location...
             </ThemedText>
           </View>
+        ) : location ? (
+          <View style={styles.locationContent}>
+            <View style={styles.locationInfo}>
+              <Feather name="map-pin" size={20} color={Colors.light.primary} />
+              <ThemedText type="body" style={styles.locationText} numberOfLines={2}>
+                {address || "Location detected"}
+              </ThemedText>
+            </View>
+            <Pressable onPress={getLocation} style={styles.refreshButton}>
+              <Feather name="refresh-cw" size={18} color={theme.textSecondary} />
+            </Pressable>
+          </View>
         ) : (
-          <>
-            <Feather name="map-pin" size={20} color={Colors.light.primary} />
-            <ThemedText type="body" style={styles.locationText} numberOfLines={2}>
-              {address || "Location detected"}
+          <Pressable onPress={getLocation} style={styles.locationRetry}>
+            <Feather name="alert-circle" size={20} color={Colors.light.primary} />
+            <ThemedText type="body" style={{ marginLeft: Spacing.md, flex: 1 }}>
+              Tap to detect location
             </ThemedText>
-          </>
+            <Feather name="refresh-cw" size={18} color={Colors.light.primary} />
+          </Pressable>
         )}
       </View>
 
@@ -422,9 +466,27 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
+  locationContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
+  locationInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
   locationText: {
     marginLeft: Spacing.md,
     flex: 1,
+  },
+  locationRetry: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
+  refreshButton: {
+    padding: Spacing.sm,
   },
   severityContainer: {
     flexDirection: "row",
