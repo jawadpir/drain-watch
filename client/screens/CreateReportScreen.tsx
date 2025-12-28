@@ -8,6 +8,7 @@ import {
   Alert,
   Platform,
   ActivityIndicator,
+  Linking,
 } from "react-native";
 import { TextInput } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -50,14 +51,21 @@ export default function CreateReportScreen() {
 
   const getLocation = useCallback(async () => {
     setLocationLoading(true);
+    
+    // On web, location often doesn't work well - use default Wazirabad location
+    if (Platform.OS === "web") {
+      setAddress("Wazirabad, Gujranwala, Punjab");
+      setLocation({ latitude: 32.4419, longitude: 74.1268 });
+      setLocationLoading(false);
+      return;
+    }
+    
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert(
-          "Location Permission Required",
-          "Please enable location access in Settings to report hazards accurately.",
-          [{ text: "OK" }]
-        );
+        // Use default location if permission denied
+        setAddress("Wazirabad, Gujranwala, Punjab");
+        setLocation({ latitude: 32.4419, longitude: 74.1268 });
         setLocationLoading(false);
         return;
       }
@@ -69,6 +77,19 @@ export default function CreateReportScreen() {
           latitude: lastKnown.coords.latitude,
           longitude: lastKnown.coords.longitude,
         });
+        // Also try to get address for last known
+        try {
+          const [geocode] = await Location.reverseGeocodeAsync({
+            latitude: lastKnown.coords.latitude,
+            longitude: lastKnown.coords.longitude,
+          });
+          if (geocode) {
+            const parts = [geocode.street, geocode.city, geocode.region].filter(Boolean);
+            setAddress(parts.join(", ") || "Wazirabad, Pakistan");
+          }
+        } catch {
+          // Ignore geocode errors for last known
+        }
       }
 
       // Then get current location with timeout and balanced accuracy
@@ -77,7 +98,7 @@ export default function CreateReportScreen() {
           accuracy: Location.Accuracy.Balanced,
         }),
         new Promise<null>((_, reject) => 
-          setTimeout(() => reject(new Error("Location timeout")), 10000)
+          setTimeout(() => reject(new Error("Location timeout")), 8000)
         ),
       ]);
       
@@ -103,11 +124,9 @@ export default function CreateReportScreen() {
       }
     } catch (error) {
       console.error("Error getting location:", error);
-      // Use last known location if available, otherwise use default
-      if (!location) {
-        setAddress("Wazirabad, Pakistan");
-        setLocation({ latitude: 32.4419, longitude: 74.1268 });
-      }
+      // Use default Wazirabad location on any error
+      setAddress("Wazirabad, Gujranwala, Punjab");
+      setLocation({ latitude: 32.4419, longitude: 74.1268 });
     } finally {
       setLocationLoading(false);
     }
