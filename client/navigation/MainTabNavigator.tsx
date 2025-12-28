@@ -16,8 +16,8 @@ import MapScreen from "@/screens/MapScreen";
 import ReportsScreen from "@/screens/ReportsScreen";
 import AlertsScreen from "@/screens/AlertsScreen";
 import ProfileScreen from "@/screens/ProfileScreen";
+import AboutScreen from "@/screens/AboutScreen";
 import { useTheme } from "@/hooks/useTheme";
-import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { HeaderTitle } from "@/components/HeaderTitle";
 import { Spacing, BorderRadius, Colors } from "@/constants/theme";
 import { RootStackParamList } from "@/navigation/RootStackNavigator";
@@ -27,6 +27,7 @@ export type MainTabParamList = {
   ReportsTab: undefined;
   AlertsTab: undefined;
   ProfileTab: undefined;
+  AboutTab: undefined;
 };
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -76,14 +77,18 @@ function FloatingActionButton() {
 
 export default function MainTabNavigator() {
   const { theme, isDark } = useTheme();
-  const screenOptions = useScreenOptions();
 
   return (
     <View style={{ flex: 1 }}>
       <Tab.Navigator
         initialRouteName="MapTab"
         screenOptions={{
-          ...screenOptions,
+          headerTitleAlign: "center",
+          headerTransparent: true,
+          headerTintColor: theme.text,
+          headerStyle: {
+            backgroundColor: theme.backgroundRoot,
+          },
           tabBarActiveTintColor: Colors.light.primary,
           tabBarInactiveTintColor: theme.tabIconDefault,
           tabBarStyle: {
@@ -146,6 +151,17 @@ export default function MainTabNavigator() {
             headerTitle: "Profile",
             tabBarIcon: ({ color, size }) => (
               <Feather name="user" size={size} color={color} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="AboutTab"
+          component={AboutScreen}
+          options={{
+            title: "About",
+            headerTitle: "About",
+            tabBarIcon: ({ color, size }) => (
+              <Feather name="info" size={size} color={color} />
             ),
           }}
         />

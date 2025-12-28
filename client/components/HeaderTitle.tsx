@@ -2,13 +2,17 @@ import React from "react";
 import { View, StyleSheet, Image } from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
+import { useTheme } from "@/hooks/useTheme";
 import { Spacing, Colors } from "@/constants/theme";
 
 interface HeaderTitleProps {
   title: string;
+  showSubtitle?: boolean;
 }
 
-export function HeaderTitle({ title }: HeaderTitleProps) {
+export function HeaderTitle({ title, showSubtitle = true }: HeaderTitleProps) {
+  const { theme } = useTheme();
+  
   return (
     <View style={styles.container}>
       <Image
@@ -16,7 +20,14 @@ export function HeaderTitle({ title }: HeaderTitleProps) {
         style={styles.icon}
         resizeMode="contain"
       />
-      <ThemedText style={styles.title}>{title}</ThemedText>
+      <View style={styles.textContainer}>
+        <ThemedText style={styles.title}>{title}</ThemedText>
+        {showSubtitle ? (
+          <ThemedText style={[styles.subtitle, { color: theme.textSecondary }]}>
+            DC Gujranwala Initiative
+          </ThemedText>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -33,9 +44,18 @@ const styles = StyleSheet.create({
     marginRight: Spacing.sm,
     borderRadius: 8,
   },
+  textContainer: {
+    flexDirection: "column",
+  },
   title: {
     fontSize: 18,
     fontWeight: "700",
     color: Colors.light.primary,
+    lineHeight: 20,
+  },
+  subtitle: {
+    fontSize: 10,
+    fontWeight: "500",
+    lineHeight: 12,
   },
 });
