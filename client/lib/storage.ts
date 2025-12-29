@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { HazardReport, UserProfile, Alert, Complaint, TeamMember, AreaLocation } from "./types";
+import { HazardReport, UserProfile, Alert, Complaint, TeamMember, AreaLocation, ReportStatus, StatusChange } from "./types";
 
 export type { Complaint };
 
@@ -8,6 +8,7 @@ const USER_KEY = "@safedrains_user";
 const ALERTS_KEY = "@safedrains_alerts";
 const COMPLAINTS_KEY = "@safedrains_complaints";
 const TEAM_MEMBERS_KEY = "@safedrains_team";
+const TEAM_SESSION_KEY = "@safedrains_team_session";
 
 function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substr(2);
@@ -185,6 +186,15 @@ export async function clearAllData(): Promise<void> {
   }
 }
 
+export async function resetTeamData(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(TEAM_MEMBERS_KEY);
+    await AsyncStorage.removeItem(TEAM_SESSION_KEY);
+  } catch (error) {
+    console.error("Error resetting team data:", error);
+  }
+}
+
 export const AREA_LOCATIONS: AreaLocation[] = [
   { code: "wazirabad", name: "Wazirabad", latitude: 32.4419, longitude: 74.1268 },
   { code: "ghakkar", name: "Ghakkar Mandi", latitude: 32.4057, longitude: 74.1035 },
@@ -245,6 +255,93 @@ export async function saveTeamMember(member: Omit<TeamMember, "id" | "createdAt"
   } catch (error) {
     console.error("Error saving team member:", error);
     throw error;
+  }
+}
+
+export async function getTeamSession(): Promise<TeamMember | null> {
+  try {
+    const data = await AsyncStorage.getItem(TEAM_SESSION_KEY);
+    return data ? JSON.parse(data) : null;
+  } catch (error) {
+    console.error("Error getting team session:", error);
+    return null;
+  }
+}
+
+export async function teamLogin(phone: string): Promise<TeamMember | null> {
+  try {
+    const members = await getTeamMembers();
+    const normalizedPhone = phone.replace(/[-\s]/g, "");
+    const member = members.find(m => m.phone.replace(/[-\s]/g, "") === normalizedPhone && m.isActive);
+    if (member) {
+      await AsyncStorage.setItem(TEAM_SESSION_KEY, JSON.stringify(member));
+      return member;
+    }
+    return null;
+  } catch (error) {
+    console.error("Error logging in team member:", error);
+    return null;
+  }
+}
+
+export async function teamLogout(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(TEAM_SESSION_KEY);
+  } catch (error) {
+    console.error("Error logging out:", error);
+  }
+}
+
+export async function updateReportStatus(
+  reportId: string,
+  newStatus: ReportStatus,
+  updatedBy: TeamMember,
+  note?: string,
+  resolutionPhotos?: string[]
+): Promise<HazardReport | null> {
+  try {
+    const reports = await getReports();
+    const index = reports.findIndex(r => r.id === reportId);
+    if (index === -1) return null;
+
+    const report = reports[index];
+    const statusChange: StatusChange = {
+      fromStatus: report.status,
+      toStatus: newStatus,
+      changedBy: updatedBy.id,
+      changedByName: updatedBy.name,
+      note,
+      photos: resolutionPhotos,
+      timestamp: new Date().toISOString(),
+    };
+
+    reports[index] = {
+      ...report,
+      status: newStatus,
+      updatedAt: new Date().toISOString(),
+      statusHistory: [...(report.statusHistory || []), statusChange],
+      ...(newStatus === "resolved" && resolutionPhotos ? { resolutionPhotos } : {}),
+      ...(newStatus === "resolved" && note ? { resolutionNote: note } : {}),
+    };
+
+    await AsyncStorage.setItem(REPORTS_KEY, JSON.stringify(reports));
+
+    const alertMessage = newStatus === "resolved" 
+      ? `Great news! The hazard at ${report.address} has been resolved.`
+      : newStatus === "inProgress"
+      ? `Action is being taken on the hazard at ${report.address}.`
+      : `The hazard at ${report.address} has been verified.`;
+
+    await saveAlert({
+      reportId: report.id,
+      type: newStatus === "resolved" ? "resolved" : "update",
+      message: alertMessage,
+    });
+
+    return reports[index];
+  } catch (error) {
+    console.error("Error updating report status:", error);
+    return null;
   }
 }
 

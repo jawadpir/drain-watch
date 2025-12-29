@@ -2,6 +2,16 @@ export type HazardType = "manhole" | "drain";
 
 export type ReportStatus = "reported" | "verified" | "inProgress" | "resolved";
 
+export interface StatusChange {
+  fromStatus: ReportStatus;
+  toStatus: ReportStatus;
+  changedBy: string;
+  changedByName: string;
+  note?: string;
+  photos?: string[];
+  timestamp: string;
+}
+
 export interface HazardReport {
   id: string;
   type: HazardType;
@@ -18,6 +28,9 @@ export interface HazardReport {
   updatedAt: string;
   verificationCount: number;
   verifiedBy: string[];
+  statusHistory?: StatusChange[];
+  resolutionPhotos?: string[];
+  resolutionNote?: string;
 }
 
 export interface UserProfile {

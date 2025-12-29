@@ -1,19 +1,21 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { StyleSheet, View, ScrollView, Image, Pressable, Alert, Linking, Platform } from "react-native";
+import { StyleSheet, View, ScrollView, Image, Pressable, Alert, Linking, Platform, TextInput, Modal } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRoute, useNavigation, RouteProp } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 
 import { ThemedView } from "@/components/ThemedView";
 import { ThemedText } from "@/components/ThemedText";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { Button } from "@/components/Button";
+import { Card } from "@/components/Card";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, BorderRadius, Colors, HazardColors } from "@/constants/theme";
-import { HazardReport } from "@/lib/types";
-import { getReports, verifyReport, getUser, createDefaultUser } from "@/lib/storage";
+import { HazardReport, TeamMember, ReportStatus } from "@/lib/types";
+import { getReports, verifyReport, getUser, createDefaultUser, getTeamSession, updateReportStatus } from "@/lib/storage";
 import { RootStackParamList } from "@/navigation/RootStackNavigator";
 
 type ReportDetailRouteProp = RouteProp<RootStackParamList, "ReportDetail">;
@@ -29,6 +31,13 @@ function formatDate(dateString: string): string {
   });
 }
 
+const STATUS_OPTIONS: { label: string; value: ReportStatus; color: string }[] = [
+  { label: "Reported", value: "reported", color: Colors.light.primary },
+  { label: "Verified", value: "verified", color: Colors.light.info },
+  { label: "In Progress", value: "inProgress", color: Colors.light.warning },
+  { label: "Resolved", value: "resolved", color: Colors.light.success },
+];
+
 export default function ReportDetailScreen() {
   const route = useRoute<ReportDetailRouteProp>();
   const navigation = useNavigation();
@@ -39,6 +48,12 @@ export default function ReportDetailScreen() {
   const [verifying, setVerifying] = useState(false);
   const [hasVerified, setHasVerified] = useState(false);
   const [userId, setUserId] = useState<string>("");
+  const [teamMember, setTeamMember] = useState<TeamMember | null>(null);
+  const [showStatusModal, setShowStatusModal] = useState(false);
+  const [selectedStatus, setSelectedStatus] = useState<ReportStatus | null>(null);
+  const [statusNote, setStatusNote] = useState("");
+  const [resolutionPhotos, setResolutionPhotos] = useState<string[]>([]);
+  const [updating, setUpdating] = useState(false);
 
   const loadReport = useCallback(async () => {
     try {
@@ -47,6 +62,9 @@ export default function ReportDetailScreen() {
         user = await createDefaultUser();
       }
       setUserId(user.id);
+
+      const session = await getTeamSession();
+      setTeamMember(session);
 
       const reports = await getReports();
       const foundReport = reports.find(r => r.id === route.params.reportId);
@@ -103,6 +121,69 @@ export default function ReportDetailScreen() {
         `https://www.google.com/maps/dir/?api=1&destination=${report.latitude},${report.longitude}`
       );
     });
+  };
+
+  const handleOpenStatusModal = () => {
+    if (!report) return;
+    setSelectedStatus(report.status);
+    setStatusNote("");
+    setResolutionPhotos([]);
+    setShowStatusModal(true);
+  };
+
+  const handlePickResolutionPhoto = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsMultipleSelection: true,
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets.length > 0) {
+      setResolutionPhotos(prev => [...prev, ...result.assets.map(a => a.uri)]);
+    }
+  };
+
+  const handleTakeResolutionPhoto = async () => {
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets.length > 0) {
+      setResolutionPhotos(prev => [...prev, result.assets[0].uri]);
+    }
+  };
+
+  const handleUpdateStatus = async () => {
+    if (!report || !teamMember || !selectedStatus || selectedStatus === report.status) return;
+
+    if (selectedStatus === "resolved" && resolutionPhotos.length === 0) {
+      Alert.alert("Resolution Photos Required", "Please add at least one photo showing the resolved hazard.");
+      return;
+    }
+
+    setUpdating(true);
+    try {
+      const updated = await updateReportStatus(
+        report.id,
+        selectedStatus,
+        teamMember,
+        statusNote || undefined,
+        selectedStatus === "resolved" ? resolutionPhotos : undefined
+      );
+
+      if (updated) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setReport(updated);
+        setShowStatusModal(false);
+        Alert.alert("Status Updated", `Report status changed to ${selectedStatus}.`);
+      }
+    } catch (error) {
+      console.error("Error updating status:", error);
+      Alert.alert("Error", "Failed to update status. Please try again.");
+    } finally {
+      setUpdating(false);
+    }
   };
 
   if (!report) {
@@ -226,6 +307,128 @@ export default function ReportDetailScreen() {
           </ThemedText>
         </View>
       ) : null}
+
+      {teamMember ? (
+        <View style={[styles.adminCard, { backgroundColor: Colors.light.infoLight, borderColor: Colors.light.info }]}>
+          <View style={styles.adminHeader}>
+            <Feather name="shield" size={20} color={Colors.light.info} />
+            <ThemedText type="h4" style={{ color: Colors.light.info, marginLeft: Spacing.sm }}>
+              Team Controls
+            </ThemedText>
+          </View>
+          <ThemedText type="small" style={{ color: theme.textSecondary, marginTop: Spacing.xs }}>
+            Logged in as: {teamMember.name} ({teamMember.role})
+          </ThemedText>
+          <Button onPress={handleOpenStatusModal} style={{ marginTop: Spacing.md }}>
+            Update Status
+          </Button>
+        </View>
+      ) : null}
+
+      {report.statusHistory && report.statusHistory.length > 0 ? (
+        <View style={[styles.historyCard, { backgroundColor: theme.backgroundDefault, borderColor: theme.border }]}>
+          <ThemedText type="h4" style={{ marginBottom: Spacing.md }}>Status History</ThemedText>
+          {report.statusHistory.map((change, index) => (
+            <View key={index} style={styles.historyItem}>
+              <View style={[styles.historyDot, { backgroundColor: Colors.light.info }]} />
+              <View style={{ flex: 1 }}>
+                <ThemedText type="body">
+                  {change.fromStatus} → {change.toStatus}
+                </ThemedText>
+                <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                  by {change.changedByName} • {formatDate(change.timestamp)}
+                </ThemedText>
+                {change.note ? (
+                  <ThemedText type="small" style={{ color: theme.textSecondary, fontStyle: "italic" }}>
+                    "{change.note}"
+                  </ThemedText>
+                ) : null}
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {report.resolutionPhotos && report.resolutionPhotos.length > 0 ? (
+        <View style={{ marginTop: Spacing.lg }}>
+          <ThemedText type="h4" style={{ marginBottom: Spacing.md, color: Colors.light.success }}>
+            Resolution Photos
+          </ThemedText>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.md }}>
+            {report.resolutionPhotos.map((uri, index) => (
+              <Image key={index} source={{ uri }} style={styles.photo} />
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      <Modal visible={showStatusModal} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: theme.backgroundDefault }]}>
+            <View style={styles.modalHeader}>
+              <ThemedText type="h3">Update Status</ThemedText>
+              <Pressable onPress={() => setShowStatusModal(false)}>
+                <Feather name="x" size={24} color={theme.text} />
+              </Pressable>
+            </View>
+
+            <View style={styles.statusOptions}>
+              {STATUS_OPTIONS.map(option => (
+                <Pressable
+                  key={option.value}
+                  onPress={() => setSelectedStatus(option.value)}
+                  style={[
+                    styles.statusOption,
+                    { borderColor: option.color },
+                    selectedStatus === option.value && { backgroundColor: option.color + "20" },
+                  ]}
+                >
+                  <View style={[styles.statusDot, { backgroundColor: option.color }]} />
+                  <ThemedText type="body" style={{ color: option.color }}>{option.label}</ThemedText>
+                </Pressable>
+              ))}
+            </View>
+
+            <TextInput
+              style={[styles.noteInput, { backgroundColor: theme.backgroundSecondary, color: theme.text, borderColor: theme.border }]}
+              placeholder="Add a note (optional)..."
+              placeholderTextColor={theme.textSecondary}
+              value={statusNote}
+              onChangeText={setStatusNote}
+              multiline
+            />
+
+            {selectedStatus === "resolved" ? (
+              <View style={styles.photoSection}>
+                <ThemedText type="body" style={{ marginBottom: Spacing.sm }}>
+                  Resolution Photos (required):
+                </ThemedText>
+                <View style={styles.photoButtons}>
+                  <Pressable onPress={handleTakeResolutionPhoto} style={[styles.photoButton, { backgroundColor: Colors.light.info + "20" }]}>
+                    <Feather name="camera" size={20} color={Colors.light.info} />
+                    <ThemedText type="small" style={{ color: Colors.light.info, marginLeft: Spacing.xs }}>Camera</ThemedText>
+                  </Pressable>
+                  <Pressable onPress={handlePickResolutionPhoto} style={[styles.photoButton, { backgroundColor: Colors.light.info + "20" }]}>
+                    <Feather name="image" size={20} color={Colors.light.info} />
+                    <ThemedText type="small" style={{ color: Colors.light.info, marginLeft: Spacing.xs }}>Gallery</ThemedText>
+                  </Pressable>
+                </View>
+                {resolutionPhotos.length > 0 ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: Spacing.md }}>
+                    {resolutionPhotos.map((uri, index) => (
+                      <Image key={index} source={{ uri }} style={styles.thumbnailPhoto} />
+                    ))}
+                  </ScrollView>
+                ) : null}
+              </View>
+            ) : null}
+
+            <Button onPress={handleUpdateStatus} disabled={updating || selectedStatus === report.status} style={{ marginTop: Spacing.lg }}>
+              {updating ? "Updating..." : "Confirm Update"}
+            </Button>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -315,5 +518,96 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     borderRadius: BorderRadius.sm,
     borderWidth: 1,
+  },
+  adminCard: {
+    padding: Spacing.lg,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    marginTop: Spacing.lg,
+  },
+  adminHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  historyCard: {
+    padding: Spacing.lg,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    marginTop: Spacing.lg,
+  },
+  historyItem: {
+    flexDirection: "row",
+    marginBottom: Spacing.md,
+  },
+  historyDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginTop: 6,
+    marginRight: Spacing.md,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    justifyContent: "flex-end",
+  },
+  modalContent: {
+    borderTopLeftRadius: BorderRadius.md,
+    borderTopRightRadius: BorderRadius.md,
+    padding: Spacing.xl,
+    maxHeight: "80%",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.xl,
+  },
+  statusOptions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+  },
+  statusOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.full,
+    borderWidth: 2,
+  },
+  statusDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginRight: Spacing.sm,
+  },
+  noteInput: {
+    marginTop: Spacing.lg,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    minHeight: 80,
+    textAlignVertical: "top",
+  },
+  photoSection: {
+    marginTop: Spacing.lg,
+  },
+  photoButtons: {
+    flexDirection: "row",
+    gap: Spacing.md,
+  },
+  photoButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
+  },
+  thumbnailPhoto: {
+    width: 80,
+    height: 80,
+    borderRadius: BorderRadius.sm,
+    marginRight: Spacing.sm,
   },
 });

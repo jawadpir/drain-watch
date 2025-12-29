@@ -3,15 +3,18 @@ import { StyleSheet, View, FlatList, Pressable, Alert } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import { ThemedView } from "@/components/ThemedView";
 import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
+import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, BorderRadius, Colors } from "@/constants/theme";
-import { getTeamMembers, saveTeamMember } from "@/lib/storage";
+import { getTeamMembers, saveTeamMember, getTeamSession } from "@/lib/storage";
 import { TeamMember, TeamMemberRole } from "@/lib/types";
+import { RootStackParamList } from "@/navigation/RootStackNavigator";
 
 const roleLabels: Record<TeamMemberRole, string> = {
   field_reporter: "Field Reporter",
@@ -95,11 +98,13 @@ function TeamMemberCard({ member }: TeamMemberCardProps) {
 }
 
 export default function TeamScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { theme } = useTheme();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<TeamMember | null>(null);
 
   const loadMembers = useCallback(async () => {
     const data = await getTeamMembers();
@@ -110,6 +115,8 @@ export default function TeamScreen() {
     } else {
       setMembers(data);
     }
+    const teamSession = await getTeamSession();
+    setSession(teamSession);
     setLoading(false);
   }, []);
 
@@ -121,16 +128,16 @@ export default function TeamScreen() {
 
   const initializeTeamMembers = async () => {
     const initialTeam = [
-      { name: "Muhammad Aslam", phone: "0300-1234567", role: "supervisor" as TeamMemberRole, area: "wazirabad" as const, isActive: true },
-      { name: "Khalid Mahmood", phone: "0301-2345678", role: "field_reporter" as TeamMemberRole, area: "wazirabad" as const, isActive: true },
-      { name: "Nadeem Ahmed", phone: "0302-3456789", role: "field_reporter" as TeamMemberRole, area: "wazirabad" as const, isActive: true },
-      { name: "Sajid Hussain", phone: "0303-4567890", role: "verifier" as TeamMemberRole, area: "wazirabad" as const, isActive: true },
-      { name: "Arif Khan", phone: "0304-5678901", role: "field_reporter" as TeamMemberRole, area: "ghakkar" as const, isActive: true },
-      { name: "Waseem Abbas", phone: "0305-6789012", role: "field_reporter" as TeamMemberRole, area: "ghakkar" as const, isActive: true },
-      { name: "Tariq Mehmood", phone: "0306-7890123", role: "verifier" as TeamMemberRole, area: "ghakkar" as const, isActive: true },
-      { name: "Zahid Ali", phone: "0307-8901234", role: "field_reporter" as TeamMemberRole, area: "alipur_chattah" as const, isActive: true },
-      { name: "Bilal Ahmad", phone: "0308-9012345", role: "field_reporter" as TeamMemberRole, area: "alipur_chattah" as const, isActive: true },
-      { name: "Faisal Iqbal", phone: "0309-0123456", role: "verifier" as TeamMemberRole, area: "alipur_chattah" as const, isActive: true },
+      { name: "Muhammad Aslam", phone: "03001234567", role: "supervisor" as TeamMemberRole, area: "wazirabad" as const, isActive: true },
+      { name: "Shahid Mehmood", phone: "03011234567", role: "supervisor" as TeamMemberRole, area: "ghakkar" as const, isActive: true },
+      { name: "Imran Khan", phone: "03021234567", role: "supervisor" as TeamMemberRole, area: "alipur_chattah" as const, isActive: true },
+      { name: "Ali Hassan", phone: "03031234567", role: "field_reporter" as TeamMemberRole, area: "wazirabad" as const, isActive: true },
+      { name: "Rashid Ahmed", phone: "03041234567", role: "field_reporter" as TeamMemberRole, area: "wazirabad" as const, isActive: true },
+      { name: "Faisal Mahmood", phone: "03051234567", role: "field_reporter" as TeamMemberRole, area: "ghakkar" as const, isActive: true },
+      { name: "Zaheer Abbas", phone: "03061234567", role: "field_reporter" as TeamMemberRole, area: "ghakkar" as const, isActive: true },
+      { name: "Khalid Hussain", phone: "03071234567", role: "verifier" as TeamMemberRole, area: "alipur_chattah" as const, isActive: true },
+      { name: "Tariq Jamil", phone: "03081234567", role: "verifier" as TeamMemberRole, area: "wazirabad" as const, isActive: true },
+      { name: "Nasir Mehmood", phone: "03091234567", role: "verifier" as TeamMemberRole, area: "ghakkar" as const, isActive: true },
     ];
 
     for (const member of initialTeam) {
@@ -157,6 +164,37 @@ export default function TeamScreen() {
           </View>
         </View>
       </Card>
+
+      {session ? (
+        <Card style={styles.loginCardSuccess}>
+          <View style={styles.sessionRow}>
+            <Feather name="check-circle" size={20} color={Colors.light.success} />
+            <View style={{ flex: 1, marginLeft: Spacing.md }}>
+              <ThemedText type="body" style={{ color: Colors.light.success }}>
+                Logged in as {session.name}
+              </ThemedText>
+              <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                You can now update report statuses
+              </ThemedText>
+            </View>
+          </View>
+          <Button onPress={() => navigation.navigate("TeamLogin")} style={{ marginTop: Spacing.md }}>
+            Manage Session
+          </Button>
+        </Card>
+      ) : (
+        <Card style={styles.loginCard}>
+          <ThemedText type="body" style={{ marginBottom: Spacing.sm }}>
+            Are you a team member?
+          </ThemedText>
+          <ThemedText type="small" style={{ color: theme.textSecondary, marginBottom: Spacing.md }}>
+            Login to update report statuses and manage hazards
+          </ThemedText>
+          <Button onPress={() => navigation.navigate("TeamLogin")}>
+            Team Login
+          </Button>
+        </Card>
+      )}
 
       <View style={styles.legendContainer}>
         <View style={styles.legendItem}>
@@ -285,5 +323,17 @@ const styles = StyleSheet.create({
   statDivider: {
     width: 1,
     height: "100%",
+  },
+  loginCard: {
+    marginBottom: Spacing.md,
+  },
+  loginCardSuccess: {
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.light.success,
+  },
+  sessionRow: {
+    flexDirection: "row",
+    alignItems: "center",
   },
 });

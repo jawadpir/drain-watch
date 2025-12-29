@@ -60,6 +60,16 @@ server/
 - 10 team members assigned across Wazirabad, Ghakkar, Alipur Chattah
 - Roles: Supervisor, Field Reporter, Verifier
 - Separate from citizen reporters
+- Team members can login via phone number to update report statuses
+
+### Resolution Workflow
+1. **Citizen Reports** - Citizens submit hazard reports with photos and GPS location
+2. **Community Verification** - Other users can verify reports (3+ verifications auto-upgrades to "verified")
+3. **Team Login** - Team members login via phone number at Team > Team Login
+4. **Status Updates** - Logged-in team members see "Update Status" button on report details
+5. **Resolution Photos Required** - When marking as "Resolved", team must upload proof photos
+6. **Status History** - All status changes are tracked with timestamp, person, and notes
+7. **Notifications** - Alerts are generated when status changes (visible in Alerts tab)
 
 ### Coverage Areas
 - **Wazirabad** (Default: 32.4419, 74.1268)
