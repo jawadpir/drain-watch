@@ -12,6 +12,13 @@ export interface StatusChange {
   timestamp: string;
 }
 
+export interface ResolutionPhoto {
+  uri: string;
+  latitude: number;
+  longitude: number;
+  timestamp: string;
+}
+
 export interface HazardReport {
   id: string;
   type: HazardType;
@@ -29,7 +36,7 @@ export interface HazardReport {
   verificationCount: number;
   verifiedBy: string[];
   statusHistory?: StatusChange[];
-  resolutionPhotos?: string[];
+  resolutionPhotos?: ResolutionPhoto[];
   resolutionNote?: string;
 }
 

@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { HazardReport, UserProfile, Alert, Complaint, TeamMember, AreaLocation, ReportStatus, StatusChange } from "./types";
+import { HazardReport, UserProfile, Alert, Complaint, TeamMember, AreaLocation, ReportStatus, StatusChange, ResolutionPhoto } from "./types";
 
 export type { Complaint };
 
@@ -297,7 +297,7 @@ export async function updateReportStatus(
   newStatus: ReportStatus,
   updatedBy: TeamMember,
   note?: string,
-  resolutionPhotos?: string[]
+  resolutionPhotos?: ResolutionPhoto[]
 ): Promise<HazardReport | null> {
   try {
     const reports = await getReports();
@@ -311,7 +311,7 @@ export async function updateReportStatus(
       changedBy: updatedBy.id,
       changedByName: updatedBy.name,
       note,
-      photos: resolutionPhotos,
+      photos: resolutionPhotos?.map(p => p.uri),
       timestamp: new Date().toISOString(),
     };
 

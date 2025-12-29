@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { StyleSheet, View, ScrollView, Image, Pressable, Alert, Linking, Platform, TextInput, Modal } from "react-native";
+import { StyleSheet, View, ScrollView, Image, Pressable, Alert, Linking, Platform, TextInput, Modal, ActivityIndicator } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRoute, useNavigation, RouteProp } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 
 import { ThemedView } from "@/components/ThemedView";
 import { ThemedText } from "@/components/ThemedText";
@@ -14,7 +15,7 @@ import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, BorderRadius, Colors, HazardColors } from "@/constants/theme";
-import { HazardReport, TeamMember, ReportStatus } from "@/lib/types";
+import { HazardReport, TeamMember, ReportStatus, ResolutionPhoto } from "@/lib/types";
 import { getReports, verifyReport, getUser, createDefaultUser, getTeamSession, updateReportStatus } from "@/lib/storage";
 import { RootStackParamList } from "@/navigation/RootStackNavigator";
 
@@ -52,8 +53,9 @@ export default function ReportDetailScreen() {
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState<ReportStatus | null>(null);
   const [statusNote, setStatusNote] = useState("");
-  const [resolutionPhotos, setResolutionPhotos] = useState<string[]>([]);
+  const [resolutionPhotos, setResolutionPhotos] = useState<ResolutionPhoto[]>([]);
   const [updating, setUpdating] = useState(false);
+  const [capturingLocation, setCapturingLocation] = useState(false);
 
   const loadReport = useCallback(async () => {
     try {
@@ -131,26 +133,108 @@ export default function ReportDetailScreen() {
     setShowStatusModal(true);
   };
 
-  const handlePickResolutionPhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets.length > 0) {
-      setResolutionPhotos(prev => [...prev, ...result.assets.map(a => a.uri)]);
+  const getCurrentLocation = async (): Promise<{ latitude: number; longitude: number } | null> => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Location Required", "Please enable location access to verify resolution photo location.");
+        return null;
+      }
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      return {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+      };
+    } catch (error) {
+      console.error("Error getting location:", error);
+      return null;
     }
   };
 
-  const handleTakeResolutionPhoto = async () => {
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      quality: 0.8,
-    });
+  const validatePhotoLocation = (photoLat: number, photoLng: number): boolean => {
+    if (!report) return false;
+    const distance = getDistanceFromLatLonInMeters(
+      photoLat, photoLng,
+      report.latitude, report.longitude
+    );
+    return distance <= 100;
+  };
 
-    if (!result.canceled && result.assets.length > 0) {
-      setResolutionPhotos(prev => [...prev, result.assets[0].uri]);
+  const getDistanceFromLatLonInMeters = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon/2) * Math.sin(dLon/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    return R * c;
+  };
+
+  const handlePickResolutionPhoto = async () => {
+    Alert.alert(
+      "Gallery Not Allowed",
+      "Resolution photos must be taken with camera at the hazard location to verify GPS coordinates.",
+      [{ text: "OK" }]
+    );
+  };
+
+  const handleTakeResolutionPhoto = async () => {
+    setCapturingLocation(true);
+    try {
+      const { status: cameraStatus } = await ImagePicker.requestCameraPermissionsAsync();
+      if (cameraStatus !== "granted") {
+        if (Platform.OS !== "web") {
+          Alert.alert(
+            "Camera Permission Required",
+            "Please enable camera access in Settings to take resolution photos.",
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
+            ]
+          );
+        } else {
+          Alert.alert("Camera Required", "Camera access is required. Please use Expo Go app on your phone.");
+        }
+        return;
+      }
+
+      const location = await getCurrentLocation();
+      if (!location) {
+        return;
+      }
+
+      if (!validatePhotoLocation(location.latitude, location.longitude)) {
+        Alert.alert(
+          "Location Mismatch",
+          "You must be within 100 meters of the hazard location to take resolution photos. Please go to the hazard location.",
+          [{ text: "OK" }]
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets.length > 0) {
+        const newPhoto: ResolutionPhoto = {
+          uri: result.assets[0].uri,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          timestamp: new Date().toISOString(),
+        };
+        setResolutionPhotos(prev => [...prev, newPhoto]);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } catch (error) {
+      console.error("Error taking photo:", error);
+      Alert.alert("Error", "Failed to take photo. Please try again.");
+    } finally {
+      setCapturingLocation(false);
     }
   };
 
@@ -352,11 +436,16 @@ export default function ReportDetailScreen() {
       {report.resolutionPhotos && report.resolutionPhotos.length > 0 ? (
         <View style={{ marginTop: Spacing.lg }}>
           <ThemedText type="h4" style={{ marginBottom: Spacing.md, color: Colors.light.success }}>
-            Resolution Photos
+            Resolution Photos (GPS Verified)
           </ThemedText>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.md }}>
-            {report.resolutionPhotos.map((uri, index) => (
-              <Image key={index} source={{ uri }} style={styles.photo} />
+            {report.resolutionPhotos.map((photo, index) => (
+              <View key={index}>
+                <Image source={{ uri: photo.uri }} style={styles.photo} />
+                <ThemedText type="small" style={{ color: theme.textSecondary, marginTop: Spacing.xs }}>
+                  GPS: {photo.latitude.toFixed(4)}, {photo.longitude.toFixed(4)}
+                </ThemedText>
+              </View>
             ))}
           </ScrollView>
         </View>
@@ -403,22 +492,41 @@ export default function ReportDetailScreen() {
                 <ThemedText type="body" style={{ marginBottom: Spacing.sm }}>
                   Resolution Photos (required):
                 </ThemedText>
+                <ThemedText type="small" style={{ color: theme.textSecondary, marginBottom: Spacing.sm }}>
+                  You must be within 100m of hazard location
+                </ThemedText>
                 <View style={styles.photoButtons}>
-                  <Pressable onPress={handleTakeResolutionPhoto} style={[styles.photoButton, { backgroundColor: Colors.light.info + "20" }]}>
-                    <Feather name="camera" size={20} color={Colors.light.info} />
-                    <ThemedText type="small" style={{ color: Colors.light.info, marginLeft: Spacing.xs }}>Camera</ThemedText>
-                  </Pressable>
-                  <Pressable onPress={handlePickResolutionPhoto} style={[styles.photoButton, { backgroundColor: Colors.light.info + "20" }]}>
-                    <Feather name="image" size={20} color={Colors.light.info} />
-                    <ThemedText type="small" style={{ color: Colors.light.info, marginLeft: Spacing.xs }}>Gallery</ThemedText>
+                  <Pressable 
+                    onPress={handleTakeResolutionPhoto} 
+                    disabled={capturingLocation}
+                    style={[styles.photoButton, { backgroundColor: Colors.light.info + "20", opacity: capturingLocation ? 0.5 : 1 }]}
+                  >
+                    {capturingLocation ? (
+                      <ActivityIndicator size="small" color={Colors.light.info} />
+                    ) : (
+                      <Feather name="camera" size={20} color={Colors.light.info} />
+                    )}
+                    <ThemedText type="small" style={{ color: Colors.light.info, marginLeft: Spacing.xs }}>
+                      {capturingLocation ? "Getting GPS..." : "Take Photo with GPS"}
+                    </ThemedText>
                   </Pressable>
                 </View>
                 {resolutionPhotos.length > 0 ? (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: Spacing.md }}>
-                    {resolutionPhotos.map((uri, index) => (
-                      <Image key={index} source={{ uri }} style={styles.thumbnailPhoto} />
-                    ))}
-                  </ScrollView>
+                  <View style={{ marginTop: Spacing.md }}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      {resolutionPhotos.map((photo, index) => (
+                        <View key={index} style={{ marginRight: Spacing.sm }}>
+                          <Image source={{ uri: photo.uri }} style={styles.thumbnailPhoto} />
+                          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}>
+                            <Feather name="map-pin" size={10} color={Colors.light.success} />
+                            <ThemedText type="small" style={{ color: Colors.light.success, marginLeft: 4, fontSize: 10 }}>
+                              GPS verified
+                            </ThemedText>
+                          </View>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </View>
                 ) : null}
               </View>
             ) : null}
