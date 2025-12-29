@@ -229,17 +229,17 @@ export default function AboutScreen() {
         </Card>
 
         <View style={styles.footer}>
+          <ThemedText type="small" style={{ color: theme.textSecondary, textAlign: "center" }}>
+            Developed by
+          </ThemedText>
           <ThemedText type="body" style={{ color: Colors.light.primary, textAlign: "center", fontWeight: "700" }}>
-            Developed by Jawad Hussain Pirzada
+            Jawad Hussain Pirzada
           </ThemedText>
           <ThemedText type="small" style={{ color: theme.textSecondary, textAlign: "center", marginTop: Spacing.xs }}>
-            Under the supervision of
+            under the supervision of
           </ThemedText>
           <ThemedText type="body" style={{ color: theme.text, textAlign: "center", fontWeight: "600" }}>
-            Deputy Commissioner Gujranwala/Wazirabad
-          </ThemedText>
-          <ThemedText type="body" style={{ color: Colors.light.info, textAlign: "center", fontWeight: "600" }}>
-            Naveed Ahmed
+            DC Gujranwala/Wazirabad Naveed Ahmed
           </ThemedText>
           <ThemedText type="small" style={{ color: theme.textSecondary, textAlign: "center", marginTop: Spacing.md }}>
             Version 1.0.0
