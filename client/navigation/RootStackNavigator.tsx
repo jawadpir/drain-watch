@@ -3,12 +3,16 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import MainTabNavigator from "@/navigation/MainTabNavigator";
 import CreateReportScreen from "@/screens/CreateReportScreen";
 import ReportDetailScreen from "@/screens/ReportDetailScreen";
+import ContactScreen from "@/screens/ContactScreen";
+import TeamScreen from "@/screens/TeamScreen";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 
 export type RootStackParamList = {
   Main: undefined;
   CreateReport: undefined;
   ReportDetail: { reportId: string };
+  Contact: undefined;
+  Team: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -37,6 +41,22 @@ export default function RootStackNavigator() {
         options={{
           presentation: "modal",
           headerTitle: "Hazard Details",
+        }}
+      />
+      <Stack.Screen
+        name="Contact"
+        component={ContactScreen}
+        options={{
+          presentation: "modal",
+          headerTitle: "Contact & Feedback",
+        }}
+      />
+      <Stack.Screen
+        name="Team"
+        component={TeamScreen}
+        options={{
+          presentation: "modal",
+          headerTitle: "Dedicated Team",
         }}
       />
     </Stack.Navigator>

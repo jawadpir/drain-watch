@@ -38,3 +38,38 @@ export interface Alert {
   createdAt: string;
   read: boolean;
 }
+
+export type ComplaintType = "app_issue" | "suggestion" | "hazard_followup" | "general";
+
+export interface Complaint {
+  id: string;
+  name: string;
+  phone: string;
+  type: ComplaintType;
+  message: string;
+  status: "pending" | "reviewed" | "resolved";
+  createdAt: string;
+}
+
+export type TeamMemberRole = "field_reporter" | "verifier" | "supervisor";
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  phone: string;
+  role: TeamMemberRole;
+  area: "wazirabad" | "ghakkar" | "alipur_chattah";
+  reportsSubmitted: number;
+  verificationsCount: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export type AreaCode = "wazirabad" | "ghakkar" | "alipur_chattah";
+
+export interface AreaLocation {
+  code: AreaCode;
+  name: string;
+  latitude: number;
+  longitude: number;
+}

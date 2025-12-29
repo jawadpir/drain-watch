@@ -3,13 +3,17 @@ import { StyleSheet, View, ScrollView, Linking, Platform, Pressable } from "reac
 import { Feather } from "@expo/vector-icons";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
+import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Image } from "expo-image";
 
 import { ThemedView } from "@/components/ThemedView";
 import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
+import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, BorderRadius, Colors } from "@/constants/theme";
+import { RootStackParamList } from "@/navigation/RootStackNavigator";
 
 interface ContactCardProps {
   name: string;
@@ -90,6 +94,7 @@ function EmergencyContact({ title, number, icon, color }: EmergencyContactProps)
 }
 
 export default function AboutScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { theme } = useTheme();
   const headerHeight = useHeaderHeight();
   const tabBarHeight = useBottomTabBarHeight();
@@ -114,11 +119,11 @@ export default function AboutScreen() {
             SafeDrains
           </ThemedText>
           <ThemedText type="body" style={{ color: theme.textSecondary, textAlign: "center", marginTop: Spacing.xs }}>
-            Wazirabad District Civic Safety Initiative
+            DC Gujranwala/Wazirabad Initiative
           </ThemedText>
           <View style={styles.badge}>
             <ThemedText type="small" style={{ color: Colors.light.primary }}>
-              DC Gujranwala Office
+              Wazirabad, Ghakkar, Alipur Chattah
             </ThemedText>
           </View>
         </View>
@@ -144,6 +149,15 @@ export default function AboutScreen() {
           icon="user-check"
           iconColor={Colors.light.info}
         />
+
+        <View style={styles.buttonRow}>
+          <Button onPress={() => navigation.navigate("Contact")} style={{ flex: 1, marginRight: Spacing.sm }}>
+            Contact Us
+          </Button>
+          <Button onPress={() => navigation.navigate("Team")} style={{ flex: 1 }}>
+            View Team
+          </Button>
+        </View>
 
         <ThemedText type="h3" style={styles.sectionTitle}>
           Emergency Contacts
@@ -215,13 +229,19 @@ export default function AboutScreen() {
         </Card>
 
         <View style={styles.footer}>
-          <ThemedText type="small" style={{ color: theme.textSecondary, textAlign: "center" }}>
-            Developed under the supervision of
+          <ThemedText type="body" style={{ color: Colors.light.primary, textAlign: "center", fontWeight: "700" }}>
+            Developed by Jawad Hussain Pirzada
+          </ThemedText>
+          <ThemedText type="small" style={{ color: theme.textSecondary, textAlign: "center", marginTop: Spacing.xs }}>
+            Under the supervision of
           </ThemedText>
           <ThemedText type="body" style={{ color: theme.text, textAlign: "center", fontWeight: "600" }}>
-            Deputy Commissioner Office, Gujranwala
+            Deputy Commissioner Gujranwala/Wazirabad
           </ThemedText>
-          <ThemedText type="small" style={{ color: theme.textSecondary, textAlign: "center", marginTop: Spacing.sm }}>
+          <ThemedText type="body" style={{ color: Colors.light.info, textAlign: "center", fontWeight: "600" }}>
+            Naveed Ahmed
+          </ThemedText>
+          <ThemedText type="small" style={{ color: theme.textSecondary, textAlign: "center", marginTop: Spacing.md }}>
             Version 1.0.0
           </ThemedText>
         </View>
@@ -317,5 +337,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
     paddingVertical: Spacing.xl,
     alignItems: "center",
+  },
+  buttonRow: {
+    flexDirection: "row",
+    marginTop: Spacing.md,
   },
 });

@@ -24,7 +24,7 @@ export function HeaderTitle({ title, showSubtitle = true }: HeaderTitleProps) {
         <ThemedText style={styles.title}>{title}</ThemedText>
         {showSubtitle ? (
           <ThemedText style={[styles.subtitle, { color: theme.textSecondary }]}>
-            DC Gujranwala Initiative
+            DC Gujranwala/Wazirabad Initiative
           </ThemedText>
         ) : null}
       </View>

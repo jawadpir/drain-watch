@@ -1,9 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { HazardReport, UserProfile, Alert } from "./types";
+import { HazardReport, UserProfile, Alert, Complaint, TeamMember, AreaLocation } from "./types";
+
+export type { Complaint };
 
 const REPORTS_KEY = "@safedrains_reports";
 const USER_KEY = "@safedrains_user";
 const ALERTS_KEY = "@safedrains_alerts";
+const COMPLAINTS_KEY = "@safedrains_complaints";
+const TEAM_MEMBERS_KEY = "@safedrains_team";
 
 function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substr(2);
@@ -181,6 +185,69 @@ export async function clearAllData(): Promise<void> {
   }
 }
 
+export const AREA_LOCATIONS: AreaLocation[] = [
+  { code: "wazirabad", name: "Wazirabad", latitude: 32.4419, longitude: 74.1268 },
+  { code: "ghakkar", name: "Ghakkar Mandi", latitude: 32.4057, longitude: 74.1035 },
+  { code: "alipur_chattah", name: "Alipur Chattah", latitude: 32.5285, longitude: 74.1692 },
+];
+
+export async function getComplaints(): Promise<Complaint[]> {
+  try {
+    const data = await AsyncStorage.getItem(COMPLAINTS_KEY);
+    return data ? JSON.parse(data) : [];
+  } catch (error) {
+    console.error("Error getting complaints:", error);
+    return [];
+  }
+}
+
+export async function saveComplaint(complaint: Omit<Complaint, "id" | "createdAt" | "status">): Promise<Complaint> {
+  try {
+    const complaints = await getComplaints();
+    const newComplaint: Complaint = {
+      ...complaint,
+      id: generateId(),
+      status: "pending",
+      createdAt: new Date().toISOString(),
+    };
+    complaints.unshift(newComplaint);
+    await AsyncStorage.setItem(COMPLAINTS_KEY, JSON.stringify(complaints));
+    return newComplaint;
+  } catch (error) {
+    console.error("Error saving complaint:", error);
+    throw error;
+  }
+}
+
+export async function getTeamMembers(): Promise<TeamMember[]> {
+  try {
+    const data = await AsyncStorage.getItem(TEAM_MEMBERS_KEY);
+    return data ? JSON.parse(data) : [];
+  } catch (error) {
+    console.error("Error getting team members:", error);
+    return [];
+  }
+}
+
+export async function saveTeamMember(member: Omit<TeamMember, "id" | "createdAt" | "reportsSubmitted" | "verificationsCount">): Promise<TeamMember> {
+  try {
+    const members = await getTeamMembers();
+    const newMember: TeamMember = {
+      ...member,
+      id: generateId(),
+      reportsSubmitted: 0,
+      verificationsCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+    members.push(newMember);
+    await AsyncStorage.setItem(TEAM_MEMBERS_KEY, JSON.stringify(members));
+    return newMember;
+  } catch (error) {
+    console.error("Error saving team member:", error);
+    throw error;
+  }
+}
+
 export async function initializeMockData(): Promise<void> {
   const reports = await getReports();
   if (reports.length > 0) return;
@@ -207,9 +274,9 @@ export async function initializeMockData(): Promise<void> {
       id: "mock2",
       type: "drain",
       status: "verified",
-      latitude: 32.4398,
-      longitude: 74.1289,
-      address: "GT Road, Near Railway Station",
+      latitude: 32.4057,
+      longitude: 74.1035,
+      address: "GT Road, Ghakkar Mandi",
       description: "Open drain without proper covering. Children playing nearby are at risk.",
       photos: [],
       severity: "high",
@@ -224,10 +291,10 @@ export async function initializeMockData(): Promise<void> {
       id: "mock3",
       type: "manhole",
       status: "inProgress",
-      latitude: 32.4445,
-      longitude: 74.1234,
-      address: "Hospital Road, Wazirabad",
-      description: "Broken manhole cover near hospital entrance. Authorities notified.",
+      latitude: 32.5285,
+      longitude: 74.1692,
+      address: "Main Road, Alipur Chattah",
+      description: "Broken manhole cover near market. Authorities notified.",
       photos: [],
       severity: "medium",
       reporterName: "Dr. Ali",
@@ -253,6 +320,40 @@ export async function initializeMockData(): Promise<void> {
       updatedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
       verificationCount: 12,
       verifiedBy: [],
+    },
+    {
+      id: "mock5",
+      type: "manhole",
+      status: "reported",
+      latitude: 32.4065,
+      longitude: 74.1020,
+      address: "Railway Station Road, Ghakkar",
+      description: "Missing manhole cover near railway crossing.",
+      photos: [],
+      severity: "high",
+      reporterName: "Imran Ali",
+      reporterId: "user5",
+      createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+      updatedAt: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+      verificationCount: 1,
+      verifiedBy: ["user1"],
+    },
+    {
+      id: "mock6",
+      type: "drain",
+      status: "verified",
+      latitude: 32.5295,
+      longitude: 74.1680,
+      address: "College Road, Alipur Chattah",
+      description: "Large open drain near school. Students at risk.",
+      photos: [],
+      severity: "critical",
+      reporterName: "Tahir Hussain",
+      reporterId: "user6",
+      createdAt: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+      updatedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+      verificationCount: 7,
+      verifiedBy: ["user1", "user2", "user3", "user4", "user5", "user7", "user8"],
     },
   ];
 
